@@ -43,20 +43,22 @@ def main():
             )
             entries = [
                 entry
-                for entry in soup.select(
-                    "section#leaks div.tVPgOXW article.JySK3Zo"
+                for entry in soup.select("section#leaks article")
+                if normalized_text(
+                    entry.select_one(".eJoRupS h2, .TymKxXA h2")
                 )
-                if normalized_text(entry.select_one(".eJoRupS h2"))
             ]
             if not entries:
                 errlog(f"{group} - no named leak cards found in {file_path.name}")
                 continue
 
             for entry in entries:
-                victim = normalized_text(entry.select_one(".eJoRupS h2"))
+                victim = normalized_text(
+                    entry.select_one(".eJoRupS h2, .TymKxXA h2")
+                )
                 website = ""
                 size = ""
-                for row in entry.select("dl.sX20KGv > div"):
+                for row in entry.select("dl > div"):
                     label = normalized_text(row.select_one("dt"))
                     if label == "Size:":
                         size = normalized_text(row.select_one("dd"))
@@ -64,7 +66,7 @@ def main():
                         link = row.select_one("dd a[href]")
                         website = link.get("href", "").strip() if link else ""
 
-                metadata = entry.select(".Zm0jFdG span")
+                metadata = entry.select(".Zm0jFdG span, .pZNCOju > span")
                 country_label = ""
                 category = ""
                 status = ""
@@ -79,21 +81,29 @@ def main():
                     status = normalized_text(metadata[1]).strip("[] ")
 
                 description = ""
-                details_label = entry.select_one("label.IyOaLWY[for]")
+                details_label = entry.select_one(
+                    "label.IyOaLWY[for], label.NUCi8UR[for]"
+                )
                 if details_label:
                     details_input = soup.find(
                         "input", id=details_label.get("for", "")
                     )
                     dialog = (
-                        details_input.find_parent("div", class_="rOCPMxy")
+                        details_input.find_parent(
+                            "div", class_=("rOCPMxy", "OfBiLlP")
+                        )
                         if details_input
                         else None
                     )
                     description = normalized_text(
-                        dialog.select_one(".cxruxlD") if dialog else None
+                        dialog.select_one(".cxruxlD, .WK706eN")
+                        if dialog
+                        else None
                     )[:4000]
 
-                download = entry.select_one("a.mC7mUXz[href]")
+                download = entry.select_one(
+                    "a.mC7mUXz[href], a.qPt3tVv[href]"
+                )
                 href = download.get("href", "").strip() if download else ""
                 post_url = (
                     urljoin(source_url, href)
