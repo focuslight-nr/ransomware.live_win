@@ -8,6 +8,7 @@ import sys
 import time
 from datetime import datetime, timezone
 from pathlib import Path
+from urllib.parse import urlparse
 
 from aiohttp import web
 from bin.review_acquisition import report as build_review_report
@@ -46,6 +47,25 @@ def _backup(path: Path) -> Path:
 
 def _job_id() -> str:
     return f"{int(time.time() * 1000)}"
+
+
+async def _open_tor_browser(url: str) -> None:
+    parsed = urlparse(url)
+    if parsed.scheme not in ("http", "https") or not parsed.hostname:
+        raise web.HTTPBadRequest(text="URL must use HTTP or HTTPS")
+    if sys.platform != "darwin":
+        raise web.HTTPNotImplemented(text="Opening Tor Browser is supported on macOS")
+    proc = await asyncio.create_subprocess_exec(
+        "open", "-a", "/Applications/Tor Browser.app", url,
+        stdout=asyncio.subprocess.DEVNULL,
+        stderr=asyncio.subprocess.PIPE,
+    )
+    _, stderr = await proc.communicate()
+    if proc.returncode:
+        raise web.HTTPServiceUnavailable(
+            text=stderr.decode("utf-8", errors="replace").strip()
+            or "Could not open Tor Browser"
+        )
 
 
 # ── static ──────────────────────────────────────────────────────────────────
@@ -162,6 +182,21 @@ async def api_group_toggle_location(request: web.Request) -> web.Response:
     raise web.HTTPNotFound(text=f"Group '{name}' not found")
 
 
+async def api_group_open_location_tor(request: web.Request) -> web.Response:
+    name = request.match_info["name"]
+    slug = (await request.json()).get("slug")
+    groups = _load_json(GROUPS_FILE)
+    group = next((g for g in groups if g["name"] == name), None)
+    if group is None:
+        raise web.HTTPNotFound(text=f"Group '{name}' not found")
+    if not isinstance(slug, str) or not any(
+        loc.get("slug") == slug for loc in group.get("locations", [])
+    ):
+        raise web.HTTPBadRequest(text="Location not found")
+    await _open_tor_browser(slug)
+    return web.json_response({"ok": True})
+
+
 async def api_group_delete_location(request: web.Request) -> web.Response:
     name = request.match_info["name"]
     body = await request.json()
@@ -214,6 +249,16 @@ async def api_group_add_location(request: web.Request) -> web.Response:
 
 
 # ── victims API ──────────────────────────────────────────────────────────────
+
+async def api_victim_open_tor(request: web.Request) -> web.Response:
+    url = (await request.json()).get("url")
+    if not isinstance(url, str) or not any(
+        victim.get("post_url") == url for victim in _load_json(VICTIMS_FILE)
+    ):
+        raise web.HTTPBadRequest(text="Victim URL not found")
+    await _open_tor_browser(url)
+    return web.json_response({"ok": True})
+
 
 async def api_victims_list(request: web.Request) -> web.Response:
     victims = _load_json(VICTIMS_FILE)
@@ -526,9 +571,11 @@ def create_app() -> web.Application:
     app.router.add_post("/api/groups/{name}/locations", api_group_add_location)
     app.router.add_delete("/api/groups/{name}/locations", api_group_delete_location)
     app.router.add_patch("/api/groups/{name}/locations", api_group_toggle_location)
+    app.router.add_post("/api/groups/{name}/locations/open-tor", api_group_open_location_tor)
 
     # victims
     app.router.add_get("/api/victims", api_victims_list)
+    app.router.add_post("/api/victims/open-tor", api_victim_open_tor)
     app.router.add_get("/api/victims/facets", api_victims_facets)
     app.router.add_get("/api/victims/export.csv", api_victims_export_csv)
     app.router.add_put("/api/victims/{idx}", api_victim_update)

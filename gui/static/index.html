@@ -130,6 +130,7 @@ h5 { color: var(--text); }
   background: rgba(144,112,200,.15); color: var(--accent-hi);
   border: 1px solid var(--border-hi); font-weight:500;
 }
+.open-tor-group:hover { background: rgba(144,112,200,.3); color: var(--accent-hi); }
 
 /* ── Log box ──────────────────────────────── */
 .log-box {
@@ -630,6 +631,9 @@ function renderLocations(locs) {
       <span style="flex:1;overflow:hidden;text-overflow:ellipsis;white-space:nowrap;font-size:.8rem;">${esc(loc.slug)}</span>
       <span style="font-size:.68rem;color:#888;white-space:nowrap;">${loc.type||'DLS'}</span>
       ${avail}${lastScrape}
+      <button class="btn btn-sm py-0 px-1 open-tor-loc" data-slug="${esc(loc.slug)}" title="Open in Tor Browser" aria-label="Open in Tor Browser" style="font-size:.8rem;border:none;background:none;color:#9b8df2;">
+        <i class="bi bi-box-arrow-up-right"></i>
+      </button>
       <button class="btn btn-sm py-0 px-1 toggle-loc" data-slug="${esc(loc.slug)}" title="${enabled?'Disable':'Enable'}" style="font-size:.7rem;border:none;background:none;color:${enabled?'#f9c74f':'#6ee47b'};">
         <i class="bi bi-toggle-${enabled?'on':'off'}"></i>
       </button>
@@ -638,6 +642,14 @@ function renderLocations(locs) {
       </button>
     </div>`;
   }).join('');
+  el.querySelectorAll('.open-tor-loc').forEach(btn => {
+    btn.addEventListener('click', async () => {
+      try {
+        await api('POST', '/api/groups/'+encodeURIComponent(_currentGroup.name)+'/locations/open-tor', {slug: btn.dataset.slug});
+        toast('Opened in Tor Browser');
+      } catch(e) { toast(e.message, 'danger'); }
+    });
+  });
   el.querySelectorAll('.toggle-loc').forEach(btn => {
     btn.addEventListener('click', async () => {
       try {
@@ -752,6 +764,17 @@ let _vSort = 'discovered', _vOrder = 'desc';
 let _vEditTarget = null;
 let _victimModal;
 
+async function openVictimGroupInTor(name) {
+  const group = await api('GET', '/api/groups/'+encodeURIComponent(name));
+  const locations = (group.locations||[]).filter(loc => loc.enabled !== false && loc.slug);
+  const location = locations.find(loc => loc.available && loc.type === 'DLS')
+    || locations.find(loc => loc.type === 'DLS')
+    || locations.find(loc => loc.available)
+    || locations[0];
+  if (!location) throw new Error('No enabled location for '+name);
+  await api('POST', '/api/groups/'+encodeURIComponent(name)+'/locations/open-tor', {slug: location.slug});
+}
+
 async function loadVictims() {
   if (!_victimModal) {
     _victimModal = new bootstrap.Modal(document.getElementById('victim-modal'));
@@ -794,7 +817,7 @@ async function fetchVictims() {
       : '';
     return `<tr class="victim-row">
     <td ${tip} style="cursor:${desc?'help':'default'};">${esc(v.post_title)}</td>
-    <td><span class="badge badge-group">${esc(v.group_name)}</span></td>
+    <td><button type="button" class="badge badge-group open-tor-group" data-group="${esc(v.group_name)}" title="Open group in Tor Browser">${esc(v.group_name)}</button></td>
     <td>${esc(v.country||'')}</td>
     <td><span class="tag bg-secondary text-white">${esc(v.activity||'')}</span></td>
     <td style="font-size:.75rem;color:#888;">${esc((v.discovered||'').substring(0,16))}</td>
@@ -808,6 +831,10 @@ async function fetchVictims() {
         data-url="${esc(v.post_url||'')}"
         ${!v.post_url ? 'disabled title="No post URL available"' : 'title="Copy post URL"'}>
         <i class="bi bi-clipboard"></i></button>
+      <button class="btn btn-xs btn-sm btn-outline-secondary py-0 px-1 open-tor-victim"
+        data-url="${esc(v.post_url||'')}"
+        ${!v.post_url ? 'disabled title="No post URL available"' : 'title="Open post URL in Tor Browser"'}>
+        <i class="bi bi-box-arrow-up-right"></i></button>
     </td>
   </tr>`;
   }).join('');
@@ -815,6 +842,15 @@ async function fetchVictims() {
   tbody.querySelectorAll('[data-bs-toggle="tooltip"]').forEach(
     el => new bootstrap.Tooltip(el, {trigger: 'hover', html: false})
   );
+
+  tbody.querySelectorAll('.open-tor-group').forEach(btn => {
+    btn.addEventListener('click', async () => {
+      try {
+        await openVictimGroupInTor(btn.dataset.group);
+        toast('Opened group in Tor Browser');
+      } catch(e) { toast(e.message, 'danger'); }
+    });
+  });
 
   tbody.querySelectorAll('.copy-url:not([disabled])').forEach(btn => {
     btn.addEventListener('click', async () => {
@@ -827,6 +863,15 @@ async function fetchVictims() {
       } catch {
         toast('Clipboard write failed', 'danger');
       }
+    });
+  });
+
+  tbody.querySelectorAll('.open-tor-victim:not([disabled])').forEach(btn => {
+    btn.addEventListener('click', async () => {
+      try {
+        await api('POST', '/api/victims/open-tor', {url: btn.dataset.url});
+        toast('Opened in Tor Browser');
+      } catch(e) { toast(e.message, 'danger'); }
     });
   });
 
