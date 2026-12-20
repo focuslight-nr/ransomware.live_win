@@ -45,7 +45,7 @@ def main():
                 entry
                 for entry in soup.select("section#leaks article")
                 if normalized_text(
-                    entry.select_one(".eJoRupS h2, .TymKxXA h2")
+                    entry.select_one(".eJoRupS h2, .TymKxXA h2, h2")
                 )
             ]
             if not entries:
@@ -54,7 +54,7 @@ def main():
 
             for entry in entries:
                 victim = normalized_text(
-                    entry.select_one(".eJoRupS h2, .TymKxXA h2")
+                    entry.select_one(".eJoRupS h2, .TymKxXA h2, h2")
                 )
                 website = ""
                 size = ""
@@ -67,6 +67,8 @@ def main():
                         website = link.get("href", "").strip() if link else ""
 
                 metadata = entry.select(".Zm0jFdG span, .pZNCOju > span")
+                if not metadata:
+                    metadata = entry.select("p.o3P1hBe > span")
                 country_label = ""
                 category = ""
                 status = ""
@@ -82,27 +84,28 @@ def main():
 
                 description = ""
                 details_label = entry.select_one(
-                    "label.IyOaLWY[for], label.NUCi8UR[for]"
+                    "label.IyOaLWY[for], label.NUCi8UR[for], label.oxSGfWF[for]"
                 )
                 if details_label:
                     details_input = soup.find(
                         "input", id=details_label.get("for", "")
                     )
                     dialog = (
-                        details_input.find_parent(
+                        details_input.find_parent("div", role="dialog")
+                        or details_input.find_parent(
                             "div", class_=("rOCPMxy", "OfBiLlP")
                         )
                         if details_input
                         else None
                     )
                     description = normalized_text(
-                        dialog.select_one(".cxruxlD, .WK706eN")
+                        dialog.select_one(".cxruxlD, .WK706eN, .q04OKp9")
                         if dialog
                         else None
                     )[:4000]
 
                 download = entry.select_one(
-                    "a.mC7mUXz[href], a.qPt3tVv[href]"
+                    "a.mC7mUXz[href], a.qPt3tVv[href], a.cQMLmq3[href]"
                 )
                 href = download.get("href", "").strip() if download else ""
                 post_url = (
