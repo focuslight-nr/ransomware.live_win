@@ -87,51 +87,24 @@ def parse_html_fallback():
             if post_url in seen_urls:
                 continue
 
-            paragraphs = [
-                p.get_text(" ", strip=True)
-                for p in link.find_all("p")
-                if p.get_text(" ", strip=True)
-            ]
-
-            if not paragraphs:
+            title = link.find("h2")
+            if title is None:
+                preview = link.select_one("[data-preview-title] p")
+                title = preview
+            if title is None:
                 continue
-
-            boilerplate = {
-                "preview",
-                "published",
-                "latest publication",
-                "revenue",
-                "category",
-            }
-            candidates = [
-                text for text in paragraphs
-                if text.lower() not in boilerplate and not text.startswith("$")
-            ]
-            if not candidates:
+            victim = title.get_text(" ", strip=True)
+            if not victim:
                 continue
-
-            non_domain_candidates = [
-                text for text in candidates
-                if not extract_website(text) or len(text.split()) > 2
-            ]
-
-            victim = (non_domain_candidates[0] if non_domain_candidates else candidates[0]).strip()
-            website = ""
-            for text in candidates:
-                website = extract_website(text)
-                if website:
-                    break
-
-            description = ""
-            for text in candidates[1:]:
-                if text == victim:
-                    continue
-                if text.startswith("$"):
-                    continue
-                if text.lower() in boilerplate:
-                    continue
-                description = text
-                break
+            website = extract_website(victim)
+            description_node = None
+            if link.has_attr("data-publication-card"):
+                description_node = next(
+                    (p for p in link.find_all("p") if p.get_text(" ", strip=True)),
+                    None,
+                )
+            description = description_node.get_text(" ", strip=True) if description_node else ""
+            paragraphs = [p.get_text(" ", strip=True) for p in link.find_all("p")]
 
             revenue = ""
             category_name = ""
