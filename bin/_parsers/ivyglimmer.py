@@ -1,5 +1,7 @@
 import os
 from pathlib import Path
+from datetime import datetime
+from urllib.parse import urljoin
 
 from bs4 import BeautifulSoup
 from dotenv import load_dotenv
@@ -22,27 +24,52 @@ def main():
                 continue
             stdlog(f"Parsing: {file_path}")
             soup = BeautifulSoup(file_path.read_text(encoding="utf-8", errors="ignore"), "html.parser")
+            cards = soup.select(".grid a.card[href]")
+            if cards:
+                for card in cards:
+                    title = card.select_one("h3")
+                    victim = title.get_text(" ", strip=True) if title else ""
+                    if not victim:
+                        continue
+                    summary = card.select_one(".excerpt")
+                    date = card.select_one(".date")
+                    date_text = date.get_text(" ", strip=True) if date else ""
+                    try:
+                        published = datetime.strptime(date_text, "%d/%m/%Y %H:%M UTC").isoformat() + "+00:00"
+                    except ValueError:
+                        published = ""
+                    badge = card.select_one(".badge")
+                    status = badge.get_text(" ", strip=True) if badge else ""
+                    appender(
+                        victim=victim,
+                        group_name=group,
+                        description=summary.get_text(" ", strip=True) if summary else "",
+                        published=published,
+                        post_url=urljoin(source_url, card["href"]),
+                        extra_infos={"status": status} if status else {},
+                    )
+                continue
             target = soup.select_one(".hero h1")
-            if not target:
+            if target:
+                victim = target.get_text(" ", strip=True)
+                if not victim:
+                    continue
+                summary = soup.select_one(".hero .lede")
+                details = {}
+                for field in soup.select(".card .kv"):
+                    parts = field.find_all("span", recursive=False)
+                    if len(parts) == 2:
+                        details[parts[0].get_text(" ", strip=True).lower()] = parts[1].get_text(" ", strip=True)
+                appender(
+                    victim=victim,
+                    group_name=group,
+                    description=summary.get_text(" ", strip=True) if summary else "",
+                    published="",
+                    post_url=source_url,
+                    extra_infos=details,
+                )
+            else:
                 errlog(f"{group} - no target found in {file_path.name}")
-                continue
-            victim = target.get_text(" ", strip=True)
-            if not victim:
-                continue
-            summary = soup.select_one(".hero .lede")
-            details = {}
-            for field in soup.select(".card .kv"):
-                parts = field.find_all("span", recursive=False)
-                if len(parts) == 2:
-                    details[parts[0].get_text(" ", strip=True).lower()] = parts[1].get_text(" ", strip=True)
-            appender(
-                victim=victim,
-                group_name=group,
-                description=summary.get_text(" ", strip=True) if summary else "",
-                published="",
-                post_url=source_url,
-                extra_infos=details,
-            )
         except Exception as exc:
             errlog(f"{group} - parsing failed for {file_path.name}: {exc}")
 
