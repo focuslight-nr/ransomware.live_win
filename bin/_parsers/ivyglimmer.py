@@ -1,6 +1,6 @@
 import os
 from pathlib import Path
-from datetime import datetime
+from datetime import datetime, timezone
 from urllib.parse import urljoin
 
 from bs4 import BeautifulSoup
@@ -35,7 +35,13 @@ def main():
                     date = card.select_one(".date")
                     date_text = date.get_text(" ", strip=True) if date else ""
                     try:
-                        published = datetime.strptime(date_text, "%d/%m/%Y %H:%M UTC").isoformat() + "+00:00"
+                        published = (
+                            datetime.strptime(date_text, "%d/%m/%Y %H:%M UTC")
+                            .replace(tzinfo=timezone.utc)
+                            .astimezone()
+                            .replace(tzinfo=None)
+                            .isoformat()
+                        )
                     except ValueError:
                         published = ""
                     badge = card.select_one(".badge")
